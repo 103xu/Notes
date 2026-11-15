@@ -1,0 +1,33 @@
+name: Publish Windows release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test storage and upgrade paths
+        shell: pwsh
+        run: |
+          ./build.ps1 -Smoke
+          ./build/DailyNotes-smoke.exe --storage-only
+          exit $LASTEXITCODE
+      - name: Build and publish the ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./build.ps1 -Package
+          $version = ([Version][Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path build/DailyNotes.exe)).FileVersion).ToString(3)
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag does not match executable version.' }
+          $asset = Get-Item "dist/DailyNotes-$version-windows-x64.zip"
+          $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $body = "下载 **$($asset.Name)**，完整解压后双击 **DailyNotes.exe**。适用于 Windows 10 / 11 x64。待办自动保存到当前用户的文档目录，旧版用户继续使用原有记录。"
+          $notesFile = Join-Path $env:RUNNER_TEMP 'DailyNotes-release.md'
+          Set-Content -LiteralPath $notesFile -Encoding utf8 -Value "$body`n`nSHA-256: `n`n    $hash"
+          gh release create $env:GITHUB_REF_NAME $asset.FullName --verify-tag --title "每日待办 $version" --notes-file $notesFile

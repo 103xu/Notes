@@ -33,10 +33,10 @@ namespace DesktopNotes
                     string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments,
                         Environment.SpecialFolderOption.DoNotVerify);
                     string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                    using (var widget = new Widget(ResolveFolder(documents, profile)))
+                    using (var session = new NoteSession(ResolveFolder(documents, profile)))
                     {
                         var listener = ThreadPool.RegisterWaitForSingleObject(signal, delegate {
-                            app.Dispatcher.BeginInvoke(new Action(widget.Restore));
+                            app.Dispatcher.BeginInvoke(new Action(session.Restore));
                         }, null, Timeout.Infinite, false);
                         try { app.Run(); }
                         finally { listener.Unregister(null); }

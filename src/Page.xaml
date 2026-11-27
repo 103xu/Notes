@@ -36,8 +36,15 @@
             <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid Tag="drag" Background="Transparent">
-            <TextBlock x:Name="DateText" FontSize="15" Foreground="#414B46" Tag="drag"/>
-            <TextBlock x:Name="Weekday" HorizontalAlignment="Right" VerticalAlignment="Center"
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="NoteTitle" FontSize="17" FontWeight="SemiBold" Foreground="#253B30"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,0,4" Tag="drag"/>
+            <TextBox x:Name="NoteTitleEdit" FontSize="17" Foreground="#253B30" Padding="2,0" Margin="0,0,0,4"
+                     AutomationProperties.Name="便笺名称" ToolTip="Enter 保存，Esc 取消" Visibility="Collapsed"/>
+            <TextBlock x:Name="DateText" Grid.Row="1" FontSize="15" Foreground="#414B46" Tag="drag"/>
+            <TextBlock x:Name="Weekday" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                        FontSize="12" Foreground="#616D66" Tag="drag"/>
         </Grid>
         <Border Grid.Row="1" Height="1" Margin="0,13,0,10" Background="#38758077" Tag="drag"/>

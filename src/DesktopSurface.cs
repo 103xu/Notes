@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -23,7 +26,7 @@ namespace DesktopNotes
         private readonly Action moved;
         private HwndSource source;
         private IntPtr parent;
-        private bool hidden, dragging;
+        private bool dragging;
         private Drawing.Point start;
         private Drawing.Rectangle original;
         private int edges;
@@ -57,6 +60,44 @@ namespace DesktopNotes
             pref.Y = Math.Max(area.Top, Math.Min(area.Bottom - pref.Height, pref.Y));
         }
 
+        public Preferences AdjacentPreferences(IEnumerable<Preferences> otherWindows)
+        {
+            var origin = new Drawing.Rectangle(pref.X, pref.Y, pref.Width, pref.Height);
+            var area = Forms.Screen.FromRectangle(origin).WorkingArea;
+            int width = Math.Min(area.Width, origin.Width), height = Math.Min(area.Height, origin.Height);
+            int x = Math.Max(area.Left, Math.Min(area.Right - width, origin.X));
+            int y = Math.Max(area.Top, Math.Min(area.Bottom - height, origin.Y));
+            int gap = (int)(16 * scale);
+            var occupied = otherWindows.Where(p => !p.Hidden)
+                .Select(p => new Drawing.Rectangle(p.X, p.Y, p.Width, p.Height)).ToArray();
+            var candidates = new[] {
+                new Drawing.Rectangle(origin.Left - width - gap, y, width, height),
+                new Drawing.Rectangle(origin.Right + gap, y, width, height),
+                new Drawing.Rectangle(x, origin.Bottom + gap, width, height),
+                new Drawing.Rectangle(x, origin.Top - height - gap, width, height)
+            };
+            var target = candidates.FirstOrDefault(box => area.Contains(box) && !occupied.Any(box.IntersectsWith));
+            if (target.IsEmpty)
+            {
+                int dx = x + width / 2 > area.Left + area.Width / 2 ? -2 * gap : 2 * gap;
+                int dy = y + height / 2 > area.Top + area.Height / 2 ? -2 * gap : 2 * gap;
+                target = new Drawing.Rectangle(x, y, width, height);
+                for (int step = 1; step <= occupied.Length + 1; ++step)
+                {
+                    int offsetX = Math.Max(area.Left, Math.Min(area.Right - width, x + step * dx));
+                    int offsetY = Math.Max(area.Top, Math.Min(area.Bottom - height, y + step * dy));
+                    var next = new Drawing.Rectangle(offsetX, offsetY, width, height);
+                    if (target.Location == next.Location) break;
+                    target = next;
+                    if (!occupied.Any(box => box.Location == target.Location)) break;
+                }
+            }
+            return new Preferences {
+                X = target.X, Y = target.Y, Width = target.Width, Height = target.Height,
+                Alpha = pref.Alpha, FontSize = pref.FontSize, Cool = pref.Cool
+            };
+        }
+
         public bool Attach()
         {
             if (source != null && !source.IsDisposed && IsWindow(source.Handle) && IsWindow(parent)) return true;
@@ -77,11 +118,12 @@ namespace DesktopNotes
                 PositionX = point.X, PositionY = point.Y, Width = pref.Width, Height = pref.Height,
                 UsesPerPixelTransparency = true, TreatAsInputRoot = true
             };
-            source = new HwndSource(options);
+            try { source = new HwndSource(options); }
+            catch (Win32Exception) { return false; }
             source.SizeToContent = SizeToContent.Manual;
             source.RootVisual = root;
             Position();
-            ShowWindow(source.Handle, hidden ? 0 : 4);
+            ShowWindow(source.Handle, pref.Hidden ? 0 : 4);
             return true;
         }
 
@@ -94,8 +136,13 @@ namespace DesktopNotes
 
         public void Show(bool visible)
         {
-            hidden = !visible;
+            pref.Hidden = !visible;
             if (Attach()) { Position(); ShowWindow(source.Handle, visible ? 4 : 0); }
+        }
+
+        public void Focus()
+        {
+            if (source != null && !source.IsDisposed) SetFocus(source.Handle);
         }
 
         private int Hit(Point p)
@@ -105,7 +152,7 @@ namespace DesktopNotes
         }
         private void Down(object sender, MouseButtonEventArgs e)
         {
-            if (source != null) SetFocus(source.Handle);
+            Focus();
             if (pref.Locked) return;
             edges = Hit(e.GetPosition(root));
             var target = e.OriginalSource as FrameworkElement;
